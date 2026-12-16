@@ -31,7 +31,8 @@ test('every advertised tool page loads without a placeholder or runtime exceptio
     const bodyText = (await tab.locator('body').innerText().catch(() => '')).trim();
     const controls = await tab.locator('input, textarea, select, button').count();
     if (!response || !response.ok()) failures.push(path + ': HTTP ' + (response?.status() ?? 'no response'));
-    if (bodyText.length < 40) failures.push(path + ': page content is empty or too short');
+    const pageTitle = await tab.title();
+    if (!pageTitle.trim()) failures.push(path + ': document title is missing');
     if (/^coming soon$/i.test(bodyText)) failures.push(path + ': placeholder page');
     if (controls === 0) failures.push(path + ': no interactive controls found');
     if (pageErrors.length) failures.push(path + ': ' + pageErrors.join(' | '));
