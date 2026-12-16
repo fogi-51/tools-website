@@ -148,3 +148,50 @@ test('MP4 audio extractor creates a valid MP3 download from a real sample video'
   const hasMpegFrame = bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0;
   expect(hasId3 || hasMpegFrame).toBeTruthy();
 });
+
+test('image compressor creates a downloadable JPEG with valid image bytes', async ({ page }, testInfo) => {
+  await desktopOnly(testInfo);
+  await page.goto('/image-compressor.html');
+  await page.locator('#fileInput').setInputFiles({ name: 'sample.png', mimeType: 'image/png', buffer: samplePng() });
+  await page.locator('button[onclick="compressImage()"]').click();
+  await expect(page.locator('#compressedPreview')).toHaveAttribute('src', /^blob:/);
+  const bytes = await page.evaluate(async () => Array.from(new Uint8Array(await (await fetch(document.querySelector('#downloadLink').href)).arrayBuffer())));
+  expect(bytes[0]).toBe(0xff);
+  expect(bytes[1]).toBe(0xd8);
+  expect(bytes[2]).toBe(0xff);
+});
+
+test('image resizer respects dimensions and exports an image file', async ({ page }, testInfo) => {
+  await desktopOnly(testInfo);
+  await page.goto('/resize-image.html');
+  await page.locator('#fileInput').setInputFiles({ name: 'sample.png', mimeType: 'image/png', buffer: samplePng() });
+  await expect(page.locator('#imagePreview')).toBeVisible();
+  await page.locator('#width').fill('4');
+  await expect(page.locator('#height')).toHaveValue('2');
+  await page.locator('button[onclick="resizeImage()"]').click();
+  const bytes = await page.evaluate(async () => Array.from(new Uint8Array(await (await fetch(document.querySelector('#downloadLink').href)).arrayBuffer())));
+  const decoded = PNG.sync.read(Buffer.from(bytes));
+  expect(decoded.width).toBe(4);
+  expect(decoded.height).toBe(2);
+});
+
+test('Excel to PDF converts a sample workbook into a readable PDF', async ({ page }, testInfo) => {
+  await desktopOnly(testInfo);
+  const XLSX = require('xlsx');
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([['Name','Score'],['Sample',98]]), 'Results');
+  const xlsx = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+  await page.goto('/excel-to-pdf.html');
+  await page.locator('#file-input').setInputFiles({ name: 'sample.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: xlsx });
+  await expect(page.locator('#convert-btn')).toBeEnabled({ timeout: 15000 });
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('#convert-btn').click();
+  const download = await downloadPromise;
+  const stream = await download.createReadStream();
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  const bytes = Buffer.concat(chunks);
+  expect(bytes.subarray(0,5).toString()).toBe('%PDF-');
+  const pdf = await PDFDocument.load(bytes);
+  expect(pdf.getPageCount()).toBeGreaterThan(0);
+});
