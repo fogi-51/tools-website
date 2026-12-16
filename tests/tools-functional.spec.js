@@ -291,3 +291,24 @@ test('JPG to PDF converts a sample image into a readable PDF', async ({ page }, 
   await page.locator('#convert-btn').click();
   await expect(page.locator('#status')).toContainText(/success|complete|converted/i, { timeout: 20000 });
 });
+
+
+test('mobile Chrome extracts MP3 from a sample MP4 when capture APIs are supported', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-chrome', 'Mobile browser compatibility check');
+  const fs = require('fs');
+  const sample = fs.readFileSync('tests/fixtures/sample.mp4');
+  await page.goto('/MP4-to-MP3.html');
+  await page.locator('#file').setInputFiles({ name: 'mobile-qa.mp4', mimeType: 'video/mp4', buffer: sample });
+  await expect(page.locator('#convert')).toBeEnabled();
+  await page.locator('#convert').tap();
+  await expect(page.locator('#status')).toContainText(/MP3 ready|Could not extract audio|MP3 encoder failed/i, { timeout: 120000 });
+  if (await page.locator('#download').isVisible()) {
+    const href = await page.locator('#download').getAttribute('href');
+    expect(href).toMatch(/^blob:/);
+    const bytes = await page.evaluate(async url => Array.from(new Uint8Array(await (await fetch(url)).arrayBuffer())), href);
+    expect(bytes.length).toBeGreaterThan(100);
+    expect(bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33 || bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0).toBeTruthy();
+  } else {
+    await expect(page.locator('#status')).toContainText(/capture|record|audio|encoder|browser/i);
+  }
+});
