@@ -217,3 +217,73 @@ test('mobile Chrome can upload and process image files in key tools', async ({ p
   const dimensions = await page.locator('#canvas').evaluate(canvas => [canvas.width, canvas.height]);
   expect(dimensions).toEqual([1080,1080]);
 });
+
+
+test('word counter calculates words, characters and sentences and clears cleanly', async ({ page }, testInfo) => {
+  await desktopOnly(testInfo);
+  await page.goto('/word-counter.html');
+  await page.locator('#textInput').fill('One two. Three!');
+  await expect(page.locator('#wordCount')).toHaveText('3');
+  await expect(page.locator('#charCount')).toHaveText('15');
+  await expect(page.locator('#charCountNoSpaces')).toHaveText('13');
+  await expect(page.locator('#sentenceCount')).toHaveText('2');
+  await page.locator('#clearButton').click();
+  await expect(page.locator('#wordCount')).toHaveText('0');
+});
+
+test('case converter changes text to uppercase and snake case', async ({ page }, testInfo) => {
+  await desktopOnly(testInfo);
+  await page.goto('/case-converter.html');
+  await page.locator('#input-text').fill('hello world');
+  await page.locator('#uppercase-btn').click();
+  await expect(page.locator('#input-text')).toHaveValue('HELLO WORLD');
+  await page.locator('#input-text').fill('Hello World');
+  await page.locator('#snake-case-btn').click();
+  await expect(page.locator('#input-text')).toHaveValue('hello_world');
+});
+
+test('Lorem Ipsum generator creates the requested number of words', async ({ page }, testInfo) => {
+  await desktopOnly(testInfo);
+  await page.goto('/lorem-ipsum.html');
+  await page.locator('#type').selectOption('words');
+  await page.locator('#amount').fill('12');
+  await page.locator('#format').selectOption('plain');
+  await page.locator('#generate').click();
+  const output = (await page.locator('#output').innerText()).trim();
+  expect(output.split(/\\s+/)).toHaveLength(12);
+});
+
+test('local text similarity checker detects a known exact phrase overlap', async ({ page }, testInfo) => {
+  await desktopOnly(testInfo);
+  await page.goto('/plagiarism-checker.html');
+  await page.locator('#source').fill('The quick brown fox jumps over the lazy dog today.');
+  await page.locator('#reference').fill('The quick brown fox jumps over the lazy dog tomorrow.');
+  await page.locator('#check').click();
+  await expect(page.locator('#result')).toBeVisible();
+  await expect(page.locator('#score')).toHaveText(/\\d+%/);
+  await expect(page.locator('#matches')).toContainText('the quick brown fox jumps over');
+});
+
+test('PDF merger combines two sample documents into one readable PDF', async ({ page }, testInfo) => {
+  await desktopOnly(testInfo);
+  await page.goto('/merge-pdf.html');
+  await page.locator('#fileInput').setInputFiles([
+    { name: 'first.pdf', mimeType: 'application/pdf', buffer: await samplePdf() },
+    { name: 'second.pdf', mimeType: 'application/pdf', buffer: await samplePdf() }
+  ]);
+  await expect(page.locator('#mergeBtn')).toBeEnabled();
+  await page.locator('#mergeBtn').click();
+  await expect(page.locator('#downloadBtn')).toBeVisible({ timeout: 20000 });
+  const href = await page.locator('#downloadBtn').evaluate(el => el.href);
+  const bytes = await page.evaluate(async url => Array.from(new Uint8Array(await (await fetch(url)).arrayBuffer())), href);
+  const merged = await PDFDocument.load(Buffer.from(bytes));
+  expect(merged.getPageCount()).toBe(4);
+});
+
+test('JPG to PDF converts a sample image into a readable PDF', async ({ page }, testInfo) => {
+  await desktopOnly(testInfo);
+  await page.goto('/JPG-to-PDF.html');
+  await page.locator('#file-input').setInputFiles({ name: 'sample.png', mimeType: 'image/png', buffer: samplePng() });
+  await page.locator('#convert-btn').click();
+  await expect(page.locator('#status')).toContainText(/success|complete|converted/i, { timeout: 20000 });
+});
