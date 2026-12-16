@@ -250,7 +250,7 @@ test('Lorem Ipsum generator creates the requested number of words', async ({ pag
   await page.locator('#format').selectOption('plain');
   await page.locator('#generate').click();
   const output = (await page.locator('#output').innerText()).trim();
-  expect(output.split(/\\s+/)).toHaveLength(12);
+  expect(output.split(/\s+/)).toHaveLength(12);
 });
 
 test('local text similarity checker detects a known exact phrase overlap', async ({ page }, testInfo) => {
@@ -260,7 +260,7 @@ test('local text similarity checker detects a known exact phrase overlap', async
   await page.locator('#reference').fill('The quick brown fox jumps over the lazy dog tomorrow.');
   await page.locator('#check').click();
   await expect(page.locator('#result')).toBeVisible();
-  await expect(page.locator('#score')).toHaveText(/\\d+%/);
+  await expect(page.locator('#score')).toHaveText(/\d+%/);
   await expect(page.locator('#matches')).toContainText('the quick brown fox jumps over');
 });
 
