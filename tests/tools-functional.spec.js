@@ -1,0 +1,128 @@
+const { test, expect } = require('@playwright/test');
+const { PNG } = require('pngjs');
+const { PDFDocument } = require('pdf-lib');
+const JSZip = require('jszip');
+
+function samplePng() {
+  const png = new PNG({ width: 2, height: 1 });
+  png.data.set([255,255,255,255, 20,60,220,255]);
+  return PNG.sync.write(png);
+}
+function samplePdf() {
+  return PDFDocument.create().then(async pdf => {
+    pdf.addPage([300, 300]); pdf.addPage([300, 300]);
+    return Buffer.from(await pdf.save());
+  });
+}
+async function desktopOnly(testInfo) {
+  test.skip(testInfo.project.name !== 'desktop', 'File processing is validated in desktop Chromium');
+}
+
+test('image converter uploads PNG, creates WebP and downloads valid bytes', async ({ page }, testInfo) => {
+  await desktopOnly(testInfo);
+  await page.goto('/Image-Converter.html');
+  await page.locator('#image-upload').setInputFiles({ name: 'sample.png', mimeType: 'image/png', buffer: samplePng() });
+  await page.locator('#output-format').selectOption('webp');
+  await page.locator('#convert-btn').click();
+  await expect(page.locator('#converted-preview')).toHaveAttribute('src', /^data:image\/webp/);
+  const download = await page.evaluate(async () => {
+    const response = await fetch(document.querySelector('#download-link').href);
+    return Array.from(new Uint8Array(await response.arrayBuffer()));
+  });
+  expect(String.fromCharCode(...download.slice(0,4))).toBe('RIFF');
+  expect(String.fromCharCode(...download.slice(8,12))).toBe('WEBP');
+});
+
+test('background remover creates a PNG with transparent target pixels', async ({ page }, testInfo) => {
+  await desktopOnly(testInfo);
+  await page.goto('/Remove-Background.html');
+  await page.locator('#file').setInputFiles({ name: 'two-colors.png', mimeType: 'image/png', buffer: samplePng() });
+  await expect(page.locator('#apply')).toBeEnabled();
+  await page.locator('#tolerance').fill('0');
+  await page.locator('#apply').click();
+  const download = await page.evaluate(() => new Promise(resolve => document.querySelector('#canvas').toBlob(async blob => resolve(Array.from(new Uint8Array(await blob.arrayBuffer()))), 'image/png')));
+  const decoded = PNG.sync.read(Buffer.from(download));
+  expect(decoded.width).toBe(2);
+  expect(decoded.data[3]).toBe(0);
+  expect(decoded.data[7]).toBe(255);
+});
+
+test('social resizer preserves requested dimensions and exports a valid PNG', async ({ page }, testInfo) => {
+  await desktopOnly(testInfo);
+  await page.goto('/S-M-R.html');
+  await page.locator('#file').setInputFiles({ name: 'sample.png', mimeType: 'image/png', buffer: samplePng() });
+  await page.locator('#preset').selectOption('1080,1080');
+  await page.locator('#render').click();
+  const bytes = await page.evaluate(() => new Promise(resolve => document.querySelector('#canvas').toBlob(async b => resolve(Array.from(new Uint8Array(await b.arrayBuffer()))), 'image/png')));
+  const decoded = PNG.sync.read(Buffer.from(bytes));
+  expect(decoded.width).toBe(1080);
+  expect(decoded.height).toBe(1080);
+});
+
+test('prompt art generator exports a valid SVG and PNG', async ({ page }, testInfo) => {
+  await desktopOnly(testInfo);
+  await page.goto('/Image-Generator.html');
+  await page.locator('#prompt').fill('QA SAMPLE POSTER');
+  await page.locator('#generate').click();
+  await expect(page.locator('#preview svg')).toBeVisible();
+  const svg = await page.evaluate(() => document.querySelector('#preview svg').outerHTML);
+  expect(svg).toContain('QA SAMPLE POSTER');
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('#downloadPng').click();
+  const download = await downloadPromise;
+  const stream = await download.createReadStream();
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  const bytes = Buffer.concat(chunks);
+  expect(bytes.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');
+  const decoded = PNG.sync.read(bytes);
+  expect(decoded.width).toBe(1080);
+});
+
+test('PDF splitter extracts one page and downloaded PDF remains readable', async ({ page }, testInfo) => {
+  await desktopOnly(testInfo);
+  await page.goto('/pdf_splitter.html');
+  await page.locator('#pdfInput').setInputFiles({ name: 'two-pages.pdf', mimeType: 'application/pdf', buffer: await samplePdf() });
+  await page.locator('#startPage').fill('2');
+  await page.locator('#endPage').fill('2');
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('#splitBtn').click();
+  const download = await downloadPromise;
+  const stream = await download.createReadStream();
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  const pdf = await PDFDocument.load(Buffer.concat(chunks));
+  expect(pdf.getPageCount()).toBe(1);
+});
+
+test('PowerPoint text exporter creates a readable PDF from a sample PPTX', async ({ page }, testInfo) => {
+  await desktopOnly(testInfo);
+  const zip = new JSZip();
+  zip.file('ppt/slides/slide1.xml', '<?xml version="1.0"?><p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>FOGI QA SLIDE TEXT</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>');
+  const pptx = await zip.generateAsync({ type: 'nodebuffer' });
+  await page.goto('/PPT-to-PDF.html');
+  await page.locator('#file').setInputFiles({ name: 'sample.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: pptx });
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('#convert').click();
+  const download = await downloadPromise;
+  const stream = await download.createReadStream();
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  const bytes = Buffer.concat(chunks);
+  expect(bytes.subarray(0,5).toString()).toBe('%PDF-');
+  const pdf = await PDFDocument.load(bytes);
+  expect(pdf.getPageCount()).toBeGreaterThan(0);
+  await expect(page.locator('#preview')).toContainText('FOGI QA SLIDE TEXT');
+});
+
+test('text-to-speech reader handles text and exposes playback controls', async ({ page }, testInfo) => {
+  await desktopOnly(testInfo);
+  await page.goto('/tts.html');
+  await expect(page.locator('#text')).toHaveValue(/Welcome to FOGI Tools/);
+  await expect(page.locator('#speak')).toBeEnabled();
+  await page.locator('#text').fill('A short browser speech test.');
+  await page.locator('#speak').click();
+  await expect(page.locator('#status')).not.toHaveText('Checking speech support...');
+  await page.locator('#stop').click();
+  await expect(page.locator('#status')).toHaveText('Stopped.');
+});
