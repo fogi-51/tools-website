@@ -41,10 +41,12 @@ test('mobile viewport can use the homepage and all three rebuilt tools without h
   test.skip(testInfo.project.name !== 'mobile-chrome', 'Mobile emulation project only');
   await page.goto('/');
   const paths = await page.locator('#toolGrid a.card').evaluateAll(nodes => nodes.map(node => node.getAttribute('href')).filter(Boolean));
+  const failures = [];
   for (const path of ['/', ...paths]) {
     await page.goto(path);
     await expect(page.locator('body')).toBeVisible();
     const dimensions = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
-    expect(dimensions.scroll, path + ' has horizontal overflow').toBeLessThanOrEqual(dimensions.width + 1);
+    if (dimensions.scroll > dimensions.width + 1) failures.push(path + ': ' + dimensions.scroll + 'px content on ' + dimensions.width + 'px viewport');
   }
+  expect(failures, failures.join('\\n')).toEqual([]);
 });
