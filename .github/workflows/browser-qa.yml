@@ -20,7 +20,7 @@ jobs:
         with:
           node-version: 22
       - name: Install test dependencies
-        run: npm install --no-save @playwright/test pngjs pdf-lib jszip
+        run: npm install --no-save @playwright/test pngjs pdf-lib jszip xlsx
       - name: Install FFmpeg sample-video generator
         run: |
           sudo apt-get update
