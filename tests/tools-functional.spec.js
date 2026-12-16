@@ -261,7 +261,7 @@ test('local text similarity checker detects a known exact phrase overlap', async
   await page.locator('#check').click();
   await expect(page.locator('#result')).toBeVisible();
   await expect(page.locator('#score')).toHaveText(/\d+%/);
-  await expect(page.locator('#matches')).toContainText('the quick brown fox jumps over');
+  await expect(page.locator('#matches li').first()).toHaveText('the quick brown fox jumps');
 });
 
 test('PDF merger combines two sample documents into one readable PDF', async ({ page }, testInfo) => {
