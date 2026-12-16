@@ -195,3 +195,25 @@ test('Excel to PDF converts a sample workbook into a readable PDF', async ({ pag
   const pdf = await PDFDocument.load(bytes);
   expect(pdf.getPageCount()).toBeGreaterThan(0);
 });
+
+test('mobile Chrome can upload and process image files in key tools', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-chrome', 'Mobile upload validation only');
+  await page.goto('/Image-Converter.html');
+  await page.locator('#image-upload').setInputFiles({ name: 'mobile-sample.png', mimeType: 'image/png', buffer: samplePng() });
+  await page.locator('#output-format').selectOption('webp');
+  await page.locator('#convert-btn').tap();
+  await expect(page.locator('#converted-preview')).toHaveAttribute('src', /^data:image\/webp/);
+
+  await page.goto('/Remove-Background.html');
+  await page.locator('#file').setInputFiles({ name: 'mobile-sample.png', mimeType: 'image/png', buffer: samplePng() });
+  await expect(page.locator('#apply')).toBeEnabled();
+  await page.locator('#apply').tap();
+  await expect(page.locator('#download')).toBeEnabled();
+
+  await page.goto('/S-M-R.html');
+  await page.locator('#file').setInputFiles({ name: 'mobile-sample.png', mimeType: 'image/png', buffer: samplePng() });
+  await page.locator('#render').tap();
+  await expect(page.locator('#download')).toBeEnabled();
+  const dimensions = await page.locator('#canvas').evaluate(canvas => [canvas.width, canvas.height]);
+  expect(dimensions).toEqual([1080,1080]);
+});
