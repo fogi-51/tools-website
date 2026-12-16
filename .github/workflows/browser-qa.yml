@@ -44,3 +44,5 @@ jobs:
             playwright-report/
             test-results/
           if-no-files-found: ignore
+
+# Smoke suite includes every homepage-listed tool page.
