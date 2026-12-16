@@ -126,3 +126,25 @@ test('text-to-speech reader handles text and exposes playback controls', async (
   await page.locator('#stop').click();
   await expect(page.locator('#status')).toHaveText('Stopped.');
 });
+
+test('MP4 audio extractor creates a valid MP3 download from a real sample video', async ({ page }, testInfo) => {
+  await desktopOnly(testInfo);
+  const fs = require('fs');
+  const sample = fs.readFileSync('tests/fixtures/sample.mp4');
+  await page.goto('/MP4-to-MP3.html');
+  await page.locator('#file').setInputFiles({ name: 'qa-sample.mp4', mimeType: 'video/mp4', buffer: sample });
+  await expect(page.locator('#convert')).toBeEnabled();
+  await page.locator('#convert').click();
+  await expect(page.locator('#download')).toBeVisible({ timeout: 120000 });
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('#download').click();
+  const download = await downloadPromise;
+  const stream = await download.createReadStream();
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  const bytes = Buffer.concat(chunks);
+  expect(bytes.length).toBeGreaterThan(100);
+  const hasId3 = bytes.subarray(0,3).toString() === 'ID3';
+  const hasMpegFrame = bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0;
+  expect(hasId3 || hasMpegFrame).toBeTruthy();
+});
