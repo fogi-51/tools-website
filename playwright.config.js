@@ -6,7 +6,9 @@ module.exports = defineConfig({
   reporter: [['list'], ['html', { open: 'never' }]],
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
-    { name: 'mobile-chrome', use: { ...devices['Pixel 7'] } }
+    { name: 'mobile-chrome', use: { ...devices['Pixel 7'] } },
+    { name: 'firefox', use: { browserName: 'firefox' } },
+    { name: 'webkit', use: { browserName: 'webkit' } }
   ],
   use: {
     baseURL: 'http://127.0.0.1:4173',
