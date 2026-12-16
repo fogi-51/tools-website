@@ -39,7 +39,9 @@ test('every advertised tool page loads without a placeholder or runtime exceptio
 
 test('mobile viewport can use the homepage and all three rebuilt tools without horizontal overflow', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'mobile-chrome', 'Mobile emulation project only');
-  for (const path of ['/', '/Image-Generator.html', '/MP4-to-MP3.html', '/tts.html']) {
+  await page.goto('/');
+  const paths = await page.locator('#toolGrid a.card').evaluateAll(nodes => nodes.map(node => node.getAttribute('href')).filter(Boolean));
+  for (const path of ['/', ...paths]) {
     await page.goto(path);
     await expect(page.locator('body')).toBeVisible();
     const dimensions = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
