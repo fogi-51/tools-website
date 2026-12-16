@@ -274,16 +274,20 @@ test('PDF merger combines two sample documents into one readable PDF', async ({ 
   await expect(page.locator('#mergeBtn')).toBeEnabled();
   await page.locator('#mergeBtn').click();
   await expect(page.locator('#downloadBtn')).toBeVisible({ timeout: 20000 });
-  const href = await page.locator('#downloadBtn').evaluate(el => el.href);
-  const bytes = await page.evaluate(async url => Array.from(new Uint8Array(await (await fetch(url)).arrayBuffer())), href);
-  const merged = await PDFDocument.load(Buffer.from(bytes));
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('#downloadBtn').click();
+  const download = await downloadPromise;
+  const stream = await download.createReadStream();
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  const merged = await PDFDocument.load(Buffer.concat(chunks));
   expect(merged.getPageCount()).toBe(4);
 });
 
 test('JPG to PDF converts a sample image into a readable PDF', async ({ page }, testInfo) => {
   await desktopOnly(testInfo);
   await page.goto('/JPG-to-PDF.html');
-  await page.locator('#file-input').setInputFiles({ name: 'sample.png', mimeType: 'image/png', buffer: samplePng() });
+  await page.locator('#file-input').setInputFiles({ name: 'sample.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAF//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABBQJ//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPwF//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPwF//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAGPwJ//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPyF//9k=', 'base64') });
   await page.locator('#convert-btn').click();
   await expect(page.locator('#status')).toContainText(/success|complete|converted/i, { timeout: 20000 });
 });
